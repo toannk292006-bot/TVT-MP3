@@ -16,7 +16,7 @@
 import axios from 'axios';
 
 const client = axios.create({
-  baseURL: 'http://localhost:8080', // TODO: đổi thành URL production khi deploy
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
 
   // Tự động parse JSON response
   responseType: 'json',
