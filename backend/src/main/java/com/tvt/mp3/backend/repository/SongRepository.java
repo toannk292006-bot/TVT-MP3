@@ -45,12 +45,16 @@ public interface SongRepository extends JpaRepository<Song, Long> {
     Page<Song> findAllPopular(@Param("genreName") String genreName, Pageable pageable);
 
     /**
-     * Tìm kiếm theo tiêu đề HOẶC tên người upload (không phân biệt hoa thường).
+     * Tìm kiếm theo tiêu đề, tên người upload HOẶC tên thể loại (không phân biệt hoa thường).
      */
     @Query("""
             SELECT s FROM Song s
             WHERE LOWER(s.title) LIKE LOWER(CONCAT('%', :q, '%'))
                OR LOWER(s.user.fullName) LIKE LOWER(CONCAT('%', :q, '%'))
+               OR s.songId IN (
+                   SELECT sg.song.songId FROM SongGenre sg
+                   WHERE LOWER(sg.genre.name) LIKE LOWER(CONCAT('%', :q, '%'))
+               )
             ORDER BY s.createdAt DESC, s.songId DESC
             """)
     Page<Song> search(@Param("q") String q, Pageable pageable);

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Play, X } from "lucide-react";
+import { Play, Search, X } from "lucide-react";
 import { useSongs } from "@/hooks/useSongs";
 import { songService } from "@/services/songService";
+import { matchesSongQuery } from "@/utils/searchUtils";
 import DiscoverSkeleton from "@/components/discover/DiscoverSkeleton";
 import HorizontalRow from "@/components/discover/HorizontalRow";
 import SectionHeader from "@/components/discover/SectionHeader";
@@ -13,31 +14,31 @@ const moodOptions = [
     key: "chill",
     label: "Chill",
     description: "Nhạc thư giãn buổi tối",
-    genres: ["Acoustic", "Ballad", "Indie"],
+    genres: ["Lo-fi", "Indie", "Folk", "Jazz", "Acoustic", "Ballad"],
   },
   {
     key: "focus",
     label: "Tập trung",
     description: "Giai điệu nhẹ để làm việc",
-    genres: ["Indie", "Acoustic", "Pop"],
+    genres: ["Lo-fi", "Classical", "Jazz", "Indie", "Soundtrack", "Pop"],
   },
   {
     key: "drive",
     label: "Đi đường",
     description: "Beat sôi động cho chuyến đi",
-    genres: ["Pop", "Dance", "EDM"],
+    genres: ["Pop", "Electronic", "Hip Hop", "Rock", "Dance", "EDM"],
   },
   {
     key: "party",
     label: "Party",
     description: "Nhạc năng lượng cao",
-    genres: ["Dance", "EDM", "Pop"],
+    genres: ["Electronic", "Hip Hop", "Pop", "Rock", "Reggae", "Dance", "EDM"],
   },
   {
     key: "sad",
     label: "Buồn",
     description: "Nhạc chậm và sâu lắng",
-    genres: ["Ballad", "R&B"],
+    genres: ["R&B", "Blues", "Folk", "Lo-fi", "Ballad", "Pop"],
   },
 ];
 
@@ -57,8 +58,8 @@ export default function DiscoverPage({ onPlay }) {
 
   useEffect(() => {
     const timer = setTimeout(
-      () => setDebouncedQuery(searchQuery.trim().toLowerCase()),
-      300,
+      () => setDebouncedQuery(searchQuery.trim()),
+      200,
     );
     return () => clearTimeout(timer);
   }, [searchQuery]);
@@ -125,9 +126,17 @@ export default function DiscoverPage({ onPlay }) {
       result = result.filter((song) => song.genres?.includes(selectedGenre));
     }
     if (sortMode === "popular") {
-      result.sort((a, b) => b.playCount - a.playCount);
+      result.sort(
+        (a, b) =>
+          b.playCount - a.playCount ||
+          new Date(b.uploadedAt) - new Date(a.uploadedAt) ||
+          b.id - a.id,
+      );
     } else {
-      result.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
+      result.sort(
+        (a, b) =>
+          new Date(b.uploadedAt) - new Date(a.uploadedAt) || b.id - a.id,
+      );
     }
     return result;
   }, [songs, selectedGenre, sortMode]);
@@ -136,21 +145,13 @@ export default function DiscoverPage({ onPlay }) {
     if (!debouncedQuery) {
       return catalogSongs;
     }
-    return catalogSongs.filter((song) => {
-      const title = song.title?.toLowerCase() ?? "";
-      const artist = song.artist?.toLowerCase() ?? "";
-      const genresText = song.genres?.join(" ").toLowerCase() ?? "";
-      return (
-        title.includes(debouncedQuery) ||
-        artist.includes(debouncedQuery) ||
-        genresText.includes(debouncedQuery)
-      );
-    });
+    return catalogSongs.filter((song) => matchesSongQuery(song, debouncedQuery));
   }, [debouncedQuery, catalogSongs]);
 
   const heroTrack = topCharts[0] ?? songs[0];
-  const hasActiveFilters =
-    selectedGenre !== "All" || sortMode !== "latest" || debouncedQuery;
+  const hasActiveFilters = Boolean(
+    selectedGenre !== "All" || sortMode !== "latest" || debouncedQuery,
+  );
 
   const clearFilters = () => {
     setSearchQuery("");
@@ -186,17 +187,24 @@ export default function DiscoverPage({ onPlay }) {
     <main className="flex flex-1 flex-col overflow-hidden text-white">
       <div className="sticky top-0 z-20 border-b border-white/10 bg-[#0f0520]/90 px-6 py-4 backdrop-blur-xl">
         <div className="relative mb-3">
+          <Search
+            size={16}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/40"
+          />
           <input
-            type="search"
+            type="text"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Tìm bài hát, nghệ sĩ hoặc thể loại..."
-            className="w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 pr-10 text-sm text-white outline-none transition focus:border-cyan-300 focus:bg-white/10"
+            placeholder="Tìm bài hát, nghệ sĩ hoặc thể loại (có dấu hoặc không dấu)..."
+            className="w-full rounded-2xl border border-white/10 bg-white/5 py-3 pl-10 pr-10 text-sm text-white outline-none transition focus:border-cyan-300 focus:bg-white/10"
           />
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
+              onClick={() => {
+                setSearchQuery("");
+                setDebouncedQuery("");
+              }}
               aria-label="Xóa tìm kiếm"
               className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-white/50 transition hover:bg-white/10 hover:text-white"
             >
@@ -223,7 +231,7 @@ export default function DiscoverPage({ onPlay }) {
             ))}
           </div>
 
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {["latest", "popular"].map((mode) => (
               <button
                 key={mode}
@@ -238,15 +246,22 @@ export default function DiscoverPage({ onPlay }) {
                 {mode === "latest" ? "Mới nhất" : "Nổi bật"}
               </button>
             ))}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+              >
+                Xóa bộ lọc
+              </button>
+            )}
           </div>
         </div>
-
-        <p className="mt-2 text-xs text-white/40">
-          Bộ lọc chỉ áp dụng cho danh sách &quot;Khám phá tất cả&quot; bên dưới
-        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-8">
+        {!hasActiveFilters && (
+          <>
         <section className="mb-10">
           <p className="text-sm uppercase tracking-[0.4em] text-white/40">
             Discover
@@ -442,12 +457,20 @@ export default function DiscoverPage({ onPlay }) {
             ))}
           </HorizontalRow>
         </section>
+          </>
+        )}
 
         <section className="pb-4">
           <SectionHeader
-            eyebrow="Khám phá"
+            eyebrow={hasActiveFilters ? "Bộ lọc & Tìm kiếm" : "Khám phá"}
             title={
-              debouncedQuery ? "Kết quả tìm kiếm" : "Khám phá tất cả bài hát"
+              debouncedQuery
+                ? `Kết quả tìm kiếm cho "${debouncedQuery}"`
+                : selectedGenre !== "All"
+                  ? `Thể loại: ${selectedGenre}`
+                  : sortMode === "popular"
+                    ? "Bài hát nổi bật"
+                    : "Khám phá tất cả bài hát"
             }
             description={`${displaySongs.length} bài hát`}
           />

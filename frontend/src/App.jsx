@@ -82,7 +82,6 @@ function App() {
         />
         <Route path="/charts" element={<ChartsPage onPlay={handlePlay} />} />
         <Route path="/genres" element={<GenresPage onPlay={handlePlay} />} />
-        <Route path="/genres" element={<GenresPage onPlay={handlePlay} />} />
         <Route
           path="/genres/:genreName"
           element={<GenreDetailPage onPlay={handlePlay} />}

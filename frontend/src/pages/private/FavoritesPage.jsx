@@ -14,6 +14,7 @@ import { getFavorites, removeFavorite } from '@/api/favoriteApi';
 import SectionHeader from '@/components/discover/SectionHeader';
 import HorizontalRow from '@/components/discover/HorizontalRow';
 import SongCard from '@/components/discover/SongCard';
+import { matchesSongQuery } from '@/utils/searchUtils';
 
 function formatCount(value) {
   return value?.toLocaleString('en-US') ?? '0';
@@ -45,16 +46,11 @@ export default function FavoritesPage({ onPlay }) {
     fetchFavorites();
   }, [fetchFavorites]);
 
-  const normalizedQuery = query.trim().toLowerCase();
-
   const filteredSongs = useMemo(() => {
-    if (!normalizedQuery) return songs;
+    if (!query.trim()) return songs;
 
-    return songs.filter(({ title, artist, genres = [] }) => {
-      const haystack = `${title} ${artist} ${genres.join(' ')}`.toLowerCase();
-      return haystack.includes(normalizedQuery);
-    });
-  }, [normalizedQuery, songs]);
+    return songs.filter((song) => matchesSongQuery(song, query));
+  }, [query, songs]);
 
   const heroSong = filteredSongs[0] ?? songs[0];
   const quickPicks = filteredSongs.slice(0, 6);

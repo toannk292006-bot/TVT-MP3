@@ -13,6 +13,7 @@ import {
   getUniqueRecentSongs,
   groupHistoryByDay,
 } from '@/utils/historyUtils';
+import { matchesSongQuery } from '@/utils/searchUtils';
 
 /**
  * RecentlyPlayedPage
@@ -37,22 +38,11 @@ export default function RecentlyPlayedPage({ onPlay }) {
   const fetchHistory = useCallback(() => songService.getRecentlyPlayed(), []);
   const { data: history, loading, error } = useHistory(fetchHistory);
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-
   const filteredHistory = useMemo(() => {
-    if (!normalizedQuery) return history;
+    if (!searchQuery.trim()) return history;
 
-    return history.filter(({ song }) => {
-      const title = song?.title?.toLowerCase() ?? '';
-      const artist = song?.artist?.toLowerCase() ?? '';
-      const genres = song?.genres?.join(' ').toLowerCase() ?? '';
-      return (
-        title.includes(normalizedQuery) ||
-        artist.includes(normalizedQuery) ||
-        genres.includes(normalizedQuery)
-      );
-    });
-  }, [history, normalizedQuery]);
+    return history.filter(({ song }) => matchesSongQuery(song, searchQuery));
+  }, [history, searchQuery]);
 
   const stats = useMemo(() => getHistoryStats(filteredHistory), [filteredHistory]);
   const quickReplaySongs = useMemo(
