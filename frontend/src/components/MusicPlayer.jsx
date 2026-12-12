@@ -65,6 +65,7 @@ export default function MusicPlayer({ currentTrack, onQueueToggle, playVersion }
   const audioRef = useRef(null);          // thẻ <audio>
   const progressBarRef = useRef(null);    // thanh progress (để tính toạ độ drag)
   const volumeBarRef = useRef(null);      // thanh volume
+  const loadedTrackIdRef = useRef(null);  // id bài đã load vào thẻ <audio>
 
   // =========================================================================
   // Helper: lấy phần trăm (0–100) từ vị trí chuột/touch trên thanh
@@ -79,28 +80,63 @@ export default function MusicPlayer({ currentTrack, onQueueToggle, playVersion }
   }, []);
 
   // =========================================================================
-  // Effect: sync trạng thái isPlaying → thẻ <audio>
-  // .play() trả về Promise — nếu browser chặn autoplay thì catch & reset state
+  // Effect: đổi bài hát / bấm chọn bài → load src mới + reset progress + tự phát
+  //
+  // Watch currentTrack & playVersion:
+  //   - Khi đang phát (isPlaying === true) mà chuyển sang bài khác, audio.load()
+  //     sẽ dừng <audio> trong khi isPlaying vẫn là true nên effect [isPlaying]
+  //     không chạy lại → phải gọi audio.play() trực tiếp ngay sau audio.load().
+  //   - Bỏ qua AbortError khi user chuyển bài liên tục để không tắt nhầm isPlaying.
   // =========================================================================
   useEffect(() => {
     if (!currentTrack) {
+      loadedTrackIdRef.current = null;
       setIsPlaying(false);
       setProgress(0);
       setDuration(0);
       return;
     }
 
-    setDuration(currentTrack.duration || 0);
-    setIsPlaying(true);
-    setProgress(0);
-  }, [currentTrack]);
-  
+    const audio = audioRef.current;
+    if (!audio || !currentTrack.fileUrl) return;
+
+    const isNewTrack = loadedTrackIdRef.current !== currentTrack.id;
+    if (isNewTrack) {
+      loadedTrackIdRef.current = currentTrack.id;
+      audio.src = currentTrack.fileUrl;
+      audio.load();
+      setDuration(currentTrack.duration || 0);
+      setProgress(0);
+    }
+
+    if (playVersion > 0) {
+      setIsPlaying(true);
+      audio.play().catch((err) => {
+        if (err?.name !== 'AbortError') {
+          setIsPlaying(false);
+        }
+      });
+    }
+  }, [currentTrack, playVersion]);
+
+  // =========================================================================
+  // Effect: sync trạng thái isPlaying (nút Play/Pause) → thẻ <audio>
+  // .play() trả về Promise — nếu browser chặn autoplay thì catch & reset state
+  // =========================================================================
   useEffect(() => {
-    if (!audioRef.current) return;
+    const audio = audioRef.current;
+    if (!audio || !audio.src) return;
+
     if (isPlaying) {
-      audioRef.current.play().catch(() => setIsPlaying(false));
+      if (audio.paused) {
+        audio.play().catch((err) => {
+          if (err?.name !== 'AbortError') {
+            setIsPlaying(false);
+          }
+        });
+      }
     } else {
-      audioRef.current.pause();
+      audio.pause();
     }
   }, [isPlaying]);
 
@@ -111,23 +147,7 @@ export default function MusicPlayer({ currentTrack, onQueueToggle, playVersion }
     if (audioRef.current) {
       audioRef.current.volume = volume / 100;
     }
-  }, [volume]);
-
-  // =========================================================================
-  // Effect: đổi bài hát → load src mới + reset progress + auto-play
-  //
-  // Watch currentTrack.id (KHÔNG phải fileUrl) vì:
-  //   - Mock data: tất cả bài dùng chung 1 file → fileUrl không đổi
-  //   - Real API: id là unique identifier chuẩn để phát hiện đổi track
-  // =========================================================================
-  useEffect(() => {
-    if (audioRef.current && currentTrack?.fileUrl) {
-      audioRef.current.src = currentTrack.fileUrl;
-      audioRef.current.load();
-      setProgress(0);
-      setIsPlaying(true);
-    }
-  }, [currentTrack?.id]);
+  }, [volume, currentTrack?.id]);
 
   // =========================================================================
   // Effect: đồng bộ trạng thái Tym với favoriteApi
